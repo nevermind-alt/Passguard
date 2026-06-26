@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PassGuard — Password Strength Checker</title>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:      #0f1117;
+      --card:    #1a1d2e;
+      --card2:   #1f2340;
+      --border:  rgba(255,255,255,0.07);
+      --cyan:    #00d4ff;
+      --emerald: #00e676;
+      --amber:   #ffaa00;
+      --crimson: #ff3355;
+      --violet:  #9b6dff;
+      --text:    #e8eaf6;
+      --muted:   #6b7280;
+    }
+    html, body { height: 100%; background: var(--bg); color: var(--text); font-family: 'Space Grotesk', sans-serif; overflow-x: hidden; }
+
+    #canvas { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+
+    .page { position: relative; z-index: 1; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding: 2rem 1rem 4rem; }
+
+    /* HEADER */
+    .header { text-align: center; margin-bottom: 2rem; }
+    .logo-ring {
+      width: 64px; height: 64px; border-radius: 50%; border: 2px solid var(--cyan);
+      display: flex; align-items: center; justify-content: center; margin: 0 auto 1.2rem;
+      box-shadow: 0 0 24px rgba(0,212,255,0.3), inset 0 0 16px rgba(0,212,255,0.08);
+      animation: pulse-ring 3s ease-in-out infinite;
+    }
+    .logo-ring svg { width: 28px; height: 28px; }
+    @keyframes pulse-ring {
+      0%,100% { box-shadow: 0 0 24px rgba(0,212,255,0.3), inset 0 0 16px rgba(0,212,255,0.08); }
+      50%      { box-shadow: 0 0 40px rgba(0,212,255,0.5), inset 0 0 24px rgba(0,212,255,0.15); }
+    }
+    h1 {
+      font-size: clamp(1.6rem, 4vw, 2.2rem); font-weight: 700; letter-spacing: -0.02em;
+      background: linear-gradient(135deg, var(--cyan) 0%, var(--violet) 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+    .subtitle { font-size: 0.9rem; color: var(--muted); margin-top: 0.4rem; }
+
+    /* CARD */
+    .card {
+      width: 100%; max-width: 500px; background: var(--card); border: 1px solid var(--border);
+      border-radius: 20px; padding: 2rem;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.4), 0 0 0 1px rgba(0,212,255,0.04);
+      backdrop-filter: blur(20px); margin-bottom: 1.2rem;
+    }
+
+    /* INPUT */
+    .input-wrap { position: relative; margin-bottom: 1.6rem; }
+    .input-label { display: block; font-size: 0.75rem; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.6rem; }
+    .input-field {
+      width: 100%; background: rgba(0,0,0,0.35); border: 1.5px solid var(--border); border-radius: 12px;
+      padding: 0.85rem 3rem 0.85rem 1rem; font-family: 'JetBrains Mono', monospace; font-size: 1rem;
+      color: var(--text); outline: none; transition: border-color 0.3s, box-shadow 0.3s; letter-spacing: 0.04em;
+    }
+    .input-field:focus { border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(0,212,255,0.12), 0 0 20px rgba(0,212,255,0.08); }
+    .input-field::placeholder { color: #3a3d52; }
+    .toggle-btn {
+      position: absolute; right: 0.85rem; top: 50%; transform: translateY(-50%);
+      background: none; border: none; cursor: pointer; color: var(--muted); padding: 4px;
+      display: flex; align-items: center; transition: color 0.2s;
+    }
+    .toggle-btn:hover { color: var(--cyan); }
+
+    /* GAUGE + METER ROW */
+    .gauge-meter-row { display: flex; align-items: center; gap: 1.4rem; margin-bottom: 1.4rem; }
+    .gauge-wrap { flex-shrink: 0; position: relative; width: 80px; height: 80px; }
+    .gauge-wrap svg { width: 80px; height: 80px; transform: rotate(-90deg); }
+    .gauge-bg { fill: none; stroke: rgba(255,255,255,0.05); stroke-width: 6; }
+    .gauge-arc { fill: none; stroke-width: 6; stroke-linecap: round; transition: stroke-dashoffset 0.6s cubic-bezier(0.34,1.56,0.64,1), stroke 0.4s; }
+    .gauge-label {
+      position: absolute; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; font-size: 0.62rem;
+      font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;
+      color: var(--muted); text-align: center; line-height: 1.3;
+    }
+    .gauge-score { font-family: 'JetBrains Mono', monospace; font-size: 1.1rem; font-weight: 700; color: var(--text); }
+
+    .meter-right { flex: 1; }
+    .meter-label-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; }
+    .meter-label { font-size: 0.75rem; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+    .strength-name { font-size: 0.8rem; font-weight: 600; letter-spacing: 0.04em; transition: color 0.4s; }
+    .meter-track { height: 6px; background: rgba(255,255,255,0.05); border-radius: 99px; overflow: hidden; margin-bottom: 0.8rem; }
+    .meter-fill { height: 100%; width: 0%; border-radius: 99px; transition: width 0.5s cubic-bezier(0.34,1.56,0.64,1), background 0.4s; position: relative; }
+    .meter-fill::after {
+      content: ''; position: absolute; inset: 0;
+      background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.25) 50%, transparent 100%);
+      animation: shimmer 2s infinite;
+    }
+    @keyframes shimmer { 0% { transform: translateX(-100%); } 100% { transform: translateX(200%); } }
+
+    /* CRACK TIME */
+    .crack-time {
+      font-size: 0.76rem; color: var(--muted); font-weight: 500;
+      background: rgba(0,0,0,0.2); border: 1px solid var(--border);
+      border-radius: 8px; padding: 0.4rem 0.7rem; display: inline-flex;
+      align-items: center; gap: 0.4rem;
+    }
+    .crack-time span { color: var(--text); font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; }
+
+    /* PWNED */
+    .pwned-row { margin-top: 0.6rem; min-height: 26px; }
+    .pwned-badge {
+      display: inline-flex; align-items: center; gap: 0.4rem;
+      font-size: 0.75rem; font-weight: 600; padding: 0.3rem 0.7rem;
+      border-radius: 99px; border: 1px solid;
+    }
+    .pwned-badge.safe    { color: var(--emerald); border-color: rgba(0,230,118,0.3); background: rgba(0,230,118,0.07); }
+    .pwned-badge.danger  { color: var(--crimson);  border-color: rgba(255,51,85,0.3);  background: rgba(255,51,85,0.07); }
+    .pwned-badge.checking{ color: var(--amber);    border-color: rgba(255,170,0,0.3);  background: rgba(255,170,0,0.07); }
+
+    /* CRITERIA */
+    .criteria-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; margin-bottom: 1.4rem; margin-top: 1.2rem; }
+    .criterion {
+      display: flex; align-items: center; gap: 0.5rem; padding: 0.55rem 0.75rem;
+      background: rgba(0,0,0,0.25); border: 1px solid var(--border); border-radius: 10px;
+      font-size: 0.78rem; font-weight: 500; color: var(--muted); transition: all 0.3s;
+    }
+    .criterion.met { color: var(--text); border-color: rgba(0,230,118,0.25); background: rgba(0,230,118,0.06); }
+    .criterion .dot { width: 8px; height: 8px; border-radius: 50%; background: #2a2d3e; flex-shrink: 0; transition: background 0.3s, box-shadow 0.3s; }
+    .criterion.met .dot { background: var(--emerald); box-shadow: 0 0 8px rgba(0,230,118,0.6); }
+
+    /* ENTROPY */
+    .entropy-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.4rem; }
+    .entropy-label { font-size: 0.75rem; color: var(--muted); font-weight: 500; }
+    .entropy-val { font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; color: var(--cyan); }
+    .entropy-track { height: 3px; background: rgba(255,255,255,0.05); border-radius: 99px; margin-bottom: 1.4rem; }
+    .entropy-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--violet), var(--cyan)); transition: width 0.5s ease; }
+
+    /* DIVIDER */
+    .divider { border: none; border-top: 1px solid var(--border); margin-bottom: 1.4rem; }
+
+    /* SECTION TITLE */
+    .section-title { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.9rem; }
+
+    /* GENERATOR TABS */
+    .gen-tabs { display: flex; gap: 0.4rem; margin-bottom: 1rem; }
+    .gen-tab {
+      flex: 1; padding: 0.4rem 0.5rem; border-radius: 8px; font-size: 0.75rem;
+      font-weight: 600; font-family: 'Space Grotesk', sans-serif; border: 1px solid var(--border);
+      background: rgba(0,0,0,0.2); color: var(--muted); cursor: pointer; transition: all 0.2s; text-align: center;
+    }
+    .gen-tab.active { border-color: rgba(0,212,255,0.3); background: rgba(0,212,255,0.08); color: var(--cyan); }
+
+    .gen-panel { display: none; }
+    .gen-panel.active { display: block; }
+
+    /* GENERATOR OUTPUT */
+    .gen-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.7rem; }
+    .gen-actions { display: flex; gap: 0.5rem; }
+    .btn-ghost {
+      background: rgba(0,212,255,0.07); border: 1px solid rgba(0,212,255,0.15); color: var(--cyan);
+      border-radius: 8px; padding: 0.3rem 0.7rem; font-size: 0.75rem; font-family: 'Space Grotesk', sans-serif;
+      font-weight: 600; cursor: pointer; transition: all 0.2s; letter-spacing: 0.02em;
+    }
+    .btn-ghost:hover { background: rgba(0,212,255,0.14); box-shadow: 0 0 12px rgba(0,212,255,0.2); }
+    .gen-output {
+      background: rgba(0,0,0,0.35); border: 1px solid var(--border); border-radius: 10px;
+      padding: 0.75rem 1rem; font-family: 'JetBrains Mono', monospace; font-size: 0.85rem;
+      color: var(--text); word-break: break-all; min-height: 44px;
+      display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+    }
+    .gen-output span { flex: 1; }
+    .copy-btn { background: none; border: none; cursor: pointer; color: var(--muted); padding: 2px; flex-shrink: 0; transition: color 0.2s; display: flex; }
+    .copy-btn:hover { color: var(--cyan); }
+    .copy-flash { color: var(--emerald) !important; }
+
+    /* OPTIONS */
+    .gen-opts { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.75rem; }
+    .opt-chip {
+      display: flex; align-items: center; gap: 0.4rem; padding: 0.3rem 0.65rem;
+      border-radius: 99px; font-size: 0.73rem; font-weight: 500; border: 1px solid var(--border);
+      background: rgba(255,255,255,0.03); color: var(--muted); cursor: pointer;
+      transition: all 0.2s; user-select: none;
+    }
+    .opt-chip.active { border-color: rgba(155,109,255,0.4); background: rgba(155,109,255,0.1); color: var(--text); }
+    .opt-chip input { display: none; }
+
+    /* SLIDER */
+    .len-row { display: flex; align-items: center; gap: 0.75rem; margin-top: 0.65rem; }
+    .len-label { font-size: 0.73rem; color: var(--muted); white-space: nowrap; }
+    .len-val { font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; color: var(--cyan); min-width: 24px; }
+    input[type=range] { flex: 1; -webkit-appearance: none; height: 4px; border-radius: 99px; background: rgba(255,255,255,0.08); outline: none; cursor: pointer; }
+    input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 8px rgba(0,212,255,0.5); cursor: pointer; transition: box-shadow 0.2s; }
+    input[type=range]::-webkit-slider-thumb:hover { box-shadow: 0 0 16px rgba(0,212,255,0.7); }
+
+    /* PIN panel */
+    .pin-sizes { display: flex; gap: 0.5rem; margin-bottom: 0.7rem; }
+    .pin-size-btn {
+      flex: 1; padding: 0.35rem; border-radius: 8px; font-size: 0.75rem; font-weight: 600;
+      border: 1px solid var(--border); background: rgba(0,0,0,0.2); color: var(--muted);
+      cursor: pointer; font-family: 'Space Grotesk', sans-serif; transition: all 0.2s; text-align: center;
+    }
+    .pin-size-btn.active { border-color: rgba(155,109,255,0.4); background: rgba(155,109,255,0.1); color: var(--text); }
+
+    /* PASSPHRASE panel */
+    .pp-opts { display: flex; align-items: center; gap: 0.75rem; margin-top: 0.7rem; flex-wrap: wrap; }
+    .pp-sep-label { font-size: 0.73rem; color: var(--muted); }
+    .pp-sep { display: flex; gap: 0.4rem; }
+    .sep-btn {
+      padding: 0.25rem 0.55rem; border-radius: 6px; font-size: 0.72rem; font-weight: 600;
+      border: 1px solid var(--border); background: rgba(0,0,0,0.2); color: var(--muted);
+      cursor: pointer; font-family: 'JetBrains Mono', monospace; transition: all 0.2s;
+    }
+    .sep-btn.active { border-color: rgba(0,212,255,0.3); background: rgba(0,212,255,0.08); color: var(--cyan); }
+
+    /* HISTORY */
+    .history-list { display: flex; flex-direction: column; gap: 0.5rem; }
+    .history-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+      padding: 0.6rem 0.85rem; background: rgba(0,0,0,0.25); border: 1px solid var(--border);
+      border-radius: 10px; transition: border-color 0.2s;
+    }
+    .history-item:hover { border-color: rgba(0,212,255,0.15); }
+    .history-pw { font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; color: var(--text); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .history-meta { font-size: 0.7rem; color: var(--muted); flex-shrink: 0; }
+    .history-actions { display: flex; gap: 0.4rem; flex-shrink: 0; }
+    .hist-btn { background: none; border: none; cursor: pointer; color: var(--muted); display: flex; padding: 2px; transition: color 0.2s; }
+    .hist-btn:hover { color: var(--cyan); }
+    .hist-btn.del:hover { color: var(--crimson); }
+    .empty-history { text-align: center; color: var(--muted); font-size: 0.82rem; padding: 1rem; }
+
+    /* SHARE */
+    .share-btn {
+      display: flex; align-items: center; gap: 0.5rem; width: 100%; justify-content: center;
+      margin-top: 1rem; padding: 0.6rem 1.2rem; border-radius: 10px;
+      background: rgba(155,109,255,0.08); border: 1px solid rgba(155,109,255,0.2);
+      color: var(--violet); font-size: 0.82rem; font-weight: 600; cursor: pointer;
+      font-family: 'Space Grotesk', sans-serif; transition: all 0.2s;
+    }
+    .share-btn:hover { background: rgba(155,109,255,0.14); box-shadow: 0 0 16px rgba(155,109,255,0.2); }
+
+    /* TOAST */
+    .toast {
+      position: fixed; bottom: 2rem; left: 50%; transform: translateX(-50%) translateY(80px);
+      background: var(--card2); border: 1px solid rgba(0,230,118,0.3); color: var(--emerald);
+      padding: 0.6rem 1.2rem; border-radius: 99px; font-size: 0.82rem; font-weight: 600;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.4); transition: transform 0.3s cubic-bezier(0.34,1.56,0.64,1);
+      z-index: 999; white-space: nowrap;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); }
+
+    @media (max-width: 420px) {
+      .criteria-grid { grid-template-columns: 1fr; }
+      .card { padding: 1.4rem; }
+      .gauge-meter-row { flex-direction: column; align-items: flex-start; }
+    }
+  </style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+
+<div class="page">
+  <div class="header">
+    <div class="logo-ring">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:#00d4ff">
+        <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+      </svg>
+    </div>
+    <h1>PassGuard</h1>
+    <p class="subtitle">Real-time password strength analysis</p>
+  </div>
+
+  <!-- CHECKER CARD -->
+  <div class="card">
+    <label class="input-label" for="pw">Your Password</label>
+    <div class="input-wrap">
+      <input id="pw" class="input-field" type="password" placeholder="Enter a password…" autocomplete="off" spellcheck="false" />
+      <button class="toggle-btn" id="toggleBtn" aria-label="Show/hide">
+        <svg id="eyeIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M1 12S5 5 12 5s11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/>
+        </svg>
+      </button>
+    </div>
+
+    <!-- GAUGE + METER -->
+    <div class="gauge-meter-row">
+      <div class="gauge-wrap">
+        <svg viewBox="0 0 80 80">
+          <circle class="gauge-bg" cx="40" cy="40" r="32"/>
+          <circle class="gauge-arc" id="gaugeArc" cx="40" cy="40" r="32"
+            stroke="#00d4ff"
+            stroke-dasharray="201.06"
+            stroke-dashoffset="201.06"/>
+        </svg>
+        <div class="gauge-label">
+          <span class="gauge-score" id="gaugeScore">—</span>
+          <span>score</span>
+        </div>
+      </div>
+      <div class="meter-right">
+        <div class="meter-label-row">
+          <span class="meter-label">Strength</span>
+          <span class="strength-name" id="strengthName" style="color:var(--muted)">—</span>
+        </div>
+        <div class="meter-track"><div class="meter-fill" id="meterFill"></div></div>
+        <div class="crack-time" id="crackTime">
+          ⏱ Crack time: <span>—</span>
+        </div>
+        <div class="pwned-row" id="pwnedRow"></div>
+      </div>
+    </div>
+
+    <!-- CRITERIA -->
+    <div class="criteria-grid">
+      <div class="criterion" id="c-len"><span class="dot"></span>8+ characters</div>
+      <div class="criterion" id="c-upper"><span class="dot"></span>Uppercase letter</div>
+      <div class="criterion" id="c-lower"><span class="dot"></span>Lowercase letter</div>
+      <div class="criterion" id="c-num"><span class="dot"></span>Number</div>
+      <div class="criterion" id="c-sym"><span class="dot"></span>Symbol (!@#…)</div>
+      <div class="criterion" id="c-long"><span class="dot"></span>12+ characters</div>
+    </div>
+
+    <!-- ENTROPY -->
+    <div class="entropy-row">
+      <span class="entropy-label">Entropy</span>
+      <span class="entropy-val" id="entropyVal">0 bits</span>
+    </div>
+    <div class="entropy-track"><div class="entropy-fill" id="entropyFill" style="width:0%"></div></div>
+
+    <!-- SHARE -->
+    <button class="share-btn" id="shareBtn">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>
+        <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
+      </svg>
+      Share Strength Score
+    </button>
+  </div>
+
+  <!-- GENERATOR CARD -->
+  <div class="card">
+    <div class="section-title">Password Generator</div>
+
+    <div class="gen-tabs">
+      <div class="gen-tab active" data-tab="random">Random</div>
+      <div class="gen-tab" data-tab="passphrase">Passphrase</div>
+      <div class="gen-tab" data-tab="pin">PIN</div>
+    </div>
+
+    <!-- RANDOM PANEL -->
+    <div class="gen-panel active" id="panel-random">
+      <div class="gen-header">
+        <span></span>
+        <div class="gen-actions">
+          <button class="btn-ghost" id="genBtn">Generate</button>
+          <button class="btn-ghost" id="useBtn">Use this</button>
+        </div>
+      </div>
+      <div class="gen-output">
+        <span id="genOut" style="color:var(--muted);font-style:italic">Click Generate…</span>
+        <button class="copy-btn" id="copyBtn" title="Copy">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+          </svg>
+        </button>
+      </div>
+      <div class="gen-opts">
+        <label class="opt-chip active"><input type="checkbox" id="optUpper" checked> Uppercase</label>
+        <label class="opt-chip active"><input type="checkbox" id="optLower" checked> Lowercase</label>
+        <label class="opt-chip active"><input type="checkbox" id="optNum" checked> Numbers</label>
+        <label class="opt-chip active"><input type="checkbox" id="optSym" checked> Symbols</label>
+      </div>
+      <div class="len-row">
+        <span class="len-label">Length</span>
+        <input type="range" id="lenSlider" min="8" max="32" value="16" />
+        <span class="len-val" id="lenVal">16</span>
+      </div>
+    </div>
+
+    <!-- PASSPHRASE PANEL -->
+    <div class="gen-panel" id="panel-passphrase">
+      <div class="gen-header">
+        <span></span>
+        <div class="gen-actions">
+          <button class="btn-ghost" id="ppGenBtn">Generate</button>
+          <button class="btn-ghost" id="ppUseBtn">Use this</button>
+        </div>
+      </div>
+      <div class="gen-output">
+        <span id="ppOut" style="color:var(--muted);font-style:italic">Click Generate…</span>
+        <button class="copy-btn" id="ppCopyBtn" title="Copy">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+          </svg>
+        </button>
+      </div>
+      <div class="pp-opts">
+        <span class="pp-sep-label">Separator:</span>
+        <div class="pp-sep">
+          <button class="sep-btn active" data-sep="-">-</button>
+          <button class="sep-btn" data-sep=".">.</button>
+          <button class="sep-btn" data-sep="_">_</button>
+          <button class="sep-btn" data-sep=" ">space</button>
+        </div>
+      </div>
+      <div class="len-row">
+        <span class="len-label">Words</span>
+        <input type="range" id="ppLen" min="3" max="7" value="4" />
+        <span class="len-val" id="ppLenVal">4</span>
+      </div>
+    </div>
+
+    <!-- PIN PANEL -->
+    <div class="gen-panel" id="panel-pin">
+      <div class="pin-sizes" id="pinSizes">
+        <button class="pin-size-btn active" data-len="4">4-digit</button>
+        <button class="pin-size-btn" data-len="6">6-digit</button>
+        <button class="pin-size-btn" data-len="8">8-digit</button>
+      </div>
+      <div class="gen-header"><span></span>
+        <div class="gen-actions">
+          <button class="btn-ghost" id="pinGenBtn">Generate</button>
+          <button class="btn-ghost" id="pinUseBtn">Use this</button>
+        </div>
+      </div>
+      <div class="gen-output">
+        <span id="pinOut" style="color:var(--muted);font-style:italic">Click Generate…</span>
+        <button class="copy-btn" id="pinCopyBtn" title="Copy">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- HISTORY CARD -->
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.9rem;">
+      <div class="section-title" style="margin:0">Tested History</div>
+      <button class="btn-ghost" id="clearHistBtn" style="font-size:0.7rem;padding:0.2rem 0.6rem">Clear</button>
+    </div>
+    <div class="history-list" id="historyList">
+      <div class="empty-history">No passwords tested yet</div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast">Copied!</div>
+
+<script>
+/* ══════════════════════════════════════════
+   CANVAS PARTICLES
+══════════════════════════════════════════ */
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+let W, H, particles;
+function resize() { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; }
+function makeParticle() {
+  return { x: Math.random()*W, y: Math.random()*H, vx: (Math.random()-0.5)*0.3, vy: (Math.random()-0.5)*0.3,
+           r: Math.random()*1.5+0.5, alpha: Math.random()*0.4+0.1, hue: Math.random()<0.6?195:270 };
+}
+function initParticles() { particles = Array.from({length: Math.floor((W*H)/14000)}, makeParticle); }
+function drawParticles() {
+  ctx.clearRect(0,0,W,H);
+  for (let i=0;i<particles.length;i++) {
+    for (let j=i+1;j<particles.length;j++) {
+      const dx=particles[i].x-particles[j].x, dy=particles[i].y-particles[j].y;
+      const d=Math.sqrt(dx*dx+dy*dy);
+      if (d<120) { ctx.beginPath(); ctx.strokeStyle=`rgba(0,212,255,${0.06*(1-d/120)})`; ctx.lineWidth=0.5; ctx.moveTo(particles[i].x,particles[i].y); ctx.lineTo(particles[j].x,particles[j].y); ctx.stroke(); }
+    }
+  }
+  for (const p of particles) {
+    ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2); ctx.fillStyle=`hsla(${p.hue},100%,70%,${p.alpha})`; ctx.fill();
+    p.x+=p.vx; p.y+=p.vy;
+    if (p.x<0||p.x>W) p.vx*=-1;
+    if (p.y<0||p.y>H) p.vy*=-1;
+  }
+  requestAnimationFrame(drawParticles);
+}
+window.addEventListener('resize', ()=>{ resize(); initParticles(); });
+resize(); initParticles(); drawParticles();
+
+/* ══════════════════════════════════════════
+   STRENGTH LEVELS
+══════════════════════════════════════════ */
+const LEVELS = [
+  { name:'Very Weak',   color:'#ff3355', pct:8  },
+  { name:'Weak',        color:'#ff6633', pct:25 },
+  { name:'Fair',        color:'#ffaa00', pct:48 },
+  { name:'Good',        color:'#7adf6c', pct:68 },
+  { name:'Strong',      color:'#00e676', pct:84 },
+  { name:'Very Strong', color:'#00d4ff', pct:100},
+];
+const CIRC = 2 * Math.PI * 32; // 201.06
+
+function calcEntropy(s) {
+  let pool = 0;
+  if (/[a-z]/.test(s)) pool+=26;
+  if (/[A-Z]/.test(s)) pool+=26;
+  if (/[0-9]/.test(s)) pool+=10;
+  if (/[^a-zA-Z0-9]/.test(s)) pool+=32;
+  return pool>0 ? Math.round(s.length*Math.log2(pool)) : 0;
+}
+
+function scorePassword(s) {
+  if (!s) return -1;
+  let score=0;
+  if (s.length>=8)  score++;
+  if (s.length>=12) score++;
+  if (s.length>=16) score++;
+  if (/[A-Z]/.test(s)) score++;
+  if (/[a-z]/.test(s)) score++;
+  if (/[0-9]/.test(s)) score++;
+  if (/[^a-zA-Z0-9]/.test(s)) score++;
+  if (/(.)\1{2,}/.test(s)) score--;
+  if (/^[a-zA-Z]+$/.test(s) && s.length<12) score--;
+  return Math.max(0, Math.min(score, LEVELS.length-1));
+}
+
+/* ══════════════════════════════════════════
+   CRACK TIME
+══════════════════════════════════════════ */
+function crackTime(s) {
+  if (!s) return '—';
+  let pool=0;
+  if (/[a-z]/.test(s)) pool+=26;
+  if (/[A-Z]/.test(s)) pool+=26;
+  if (/[0-9]/.test(s)) pool+=10;
+  if (/[^a-zA-Z0-9]/.test(s)) pool+=32;
+  if (pool===0) return '—';
+  const combos = Math.pow(pool, s.length);
+  const guessesPerSec = 1e10; // 10 billion/sec (GPU brute force)
+  const secs = combos / guessesPerSec / 2; // avg half
+  if (secs < 1)       return 'Instantly';
+  if (secs < 60)      return Math.round(secs) + ' seconds';
+  if (secs < 3600)    return Math.round(secs/60) + ' minutes';
+  if (secs < 86400)   return Math.round(secs/3600) + ' hours';
+  if (secs < 2592000) return Math.round(secs/86400) + ' days';
+  if (secs < 31536000)return Math.round(secs/2592000) + ' months';
+  const yrs = secs/31536000;
+  if (yrs < 1000)     return Math.round(yrs) + ' years';
+  if (yrs < 1e6)      return (yrs/1000).toFixed(0) + 'K years';
+  if (yrs < 1e9)      return (yrs/1e6).toFixed(0) + 'M years';
+  return (yrs/1e9).toFixed(0) + 'B+ years';
+}
+
+/* ══════════════════════════════════════════
+   HAVEIBEENPWNED CHECK
+══════════════════════════════════════════ */
+const pwnedRow = document.getElementById('pwnedRow');
+let pwnedTimer = null;
+
+async function sha1(str) {
+  const buf = new TextEncoder().encode(str);
+  const hash = await crypto.subtle.digest('SHA-1', buf);
+  return Array.from(new Uint8Array(hash)).map(b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();
+}
+
+async function checkPwned(pw) {
+  if (!pw || pw.length < 4) { pwnedRow.innerHTML=''; return; }
+  pwnedRow.innerHTML = '<span class="pwned-badge checking">⏳ Checking breach database…</span>';
+  try {
+    const hash = await sha1(pw);
+    const prefix = hash.slice(0,5);
+    const suffix = hash.slice(5);
+    const res = await fetch(`https://api.pwnedpasswords.com/range/${prefix}`);
+    const text = await res.text();
+    const lines = text.split('\r\n');
+    const found = lines.find(l => l.startsWith(suffix));
+    if (found) {
+      const count = parseInt(found.split(':')[1]);
+      pwnedRow.innerHTML = `<span class="pwned-badge danger">🔴 Found in ${count.toLocaleString()} breaches!</span>`;
+    } else {
+      pwnedRow.innerHTML = '<span class="pwned-badge safe">✅ Not found in known breaches</span>';
+    }
+  } catch(e) {
+    pwnedRow.innerHTML = '<span class="pwned-badge checking">⚠️ Could not check (offline?)</span>';
+  }
+}
+
+/* ══════════════════════════════════════════
+   HISTORY
+══════════════════════════════════════════ */
+let history = [];
+const historyList = document.getElementById('historyList');
+
+function addHistory(val, score) {
+  if (!val || history.find(h=>h.pw===val)) return;
+  history.unshift({ pw: val, score, name: score>=0?LEVELS[score].name:'—', time: new Date().toLocaleTimeString() });
+  if (history.length > 10) history.pop();
+  renderHistory();
+}
+
+function renderHistory() {
+  if (!history.length) { historyList.innerHTML='<div class="empty-history">No passwords tested yet</div>'; return; }
+  historyList.innerHTML = history.map((h,i) => `
+    <div class="history-item">
+      <span class="history-pw">${'•'.repeat(h.pw.length)}</span>
+      <span class="history-meta" style="color:${h.score>=0?LEVELS[h.score].color:'var(--muted)'};">${h.name}</span>
+      <div class="history-actions">
+        <button class="hist-btn" title="Use" onclick="useHistory(${i})">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 10 4 15 9 20"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/></svg>
+        </button>
+        <button class="hist-btn del" title="Delete" onclick="deleteHistory(${i})">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+        </button>
+      </div>
+    </div>`).join('');
+}
+
+function useHistory(i) { pw.value = history[i].pw; pw.type='text'; update(); }
+function deleteHistory(i) { history.splice(i,1); renderHistory(); }
+document.getElementById('clearHistBtn').addEventListener('click', ()=>{ history=[]; renderHistory(); });
+
+/* ══════════════════════════════════════════
+   MAIN UPDATE
+══════════════════════════════════════════ */
+const pw       = document.getElementById('pw');
+const fill     = document.getElementById('meterFill');
+const nameEl   = document.getElementById('strengthName');
+const eVal     = document.getElementById('entropyVal');
+const eFill    = document.getElementById('entropyFill');
+const gaugeArc = document.getElementById('gaugeArc');
+const gaugeScore = document.getElementById('gaugeScore');
+const crackEl  = document.querySelector('#crackTime span');
+const criteria = {
+  len:   document.getElementById('c-len'),
+  upper: document.getElementById('c-upper'),
+  lower: document.getElementById('c-lower'),
+  num:   document.getElementById('c-num'),
+  sym:   document.getElementById('c-sym'),
+  long:  document.getElementById('c-long'),
+};
+
+let histTimer = null;
+
+function update() {
+  const val = pw.value;
+  const score = scorePassword(val);
+  const entropy = calcEntropy(val);
+
+  setCrit('len',   val.length>=8);
+  setCrit('upper', /[A-Z]/.test(val));
+  setCrit('lower', /[a-z]/.test(val));
+  setCrit('num',   /[0-9]/.test(val));
+  setCrit('sym',   /[^a-zA-Z0-9]/.test(val));
+  setCrit('long',  val.length>=12);
+
+  crackEl.textContent = crackTime(val);
+
+  if (score < 0 || !val) {
+    fill.style.width = '0%';
+    nameEl.textContent = '—'; nameEl.style.color = 'var(--muted)';
+    eVal.textContent = '0 bits'; eFill.style.width = '0%';
+    gaugeArc.style.strokeDashoffset = CIRC; gaugeScore.textContent = '—';
+    pwnedRow.innerHTML = '';
+  } else {
+    const lvl = LEVELS[score];
+    fill.style.width = lvl.pct + '%';
+    fill.style.background = lvl.color;
+    nameEl.textContent = lvl.name; nameEl.style.color = lvl.color;
+    eVal.textContent = entropy + ' bits';
+    eFill.style.width = Math.min(entropy/128*100, 100) + '%';
+    // gauge
+    const offset = CIRC - (lvl.pct/100)*CIRC;
+    gaugeArc.style.strokeDashoffset = offset;
+    gaugeArc.style.stroke = lvl.color;
+    gaugeScore.textContent = score+1;
+    gaugeScore.style.color = lvl.color;
+  }
+
+  // debounce pwned check
+  clearTimeout(pwnedTimer);
+  if (val.length >= 4) pwnedTimer = setTimeout(()=>checkPwned(val), 600);
+  else pwnedRow.innerHTML = '';
+
+  // debounce history add (only after user stops typing)
+  clearTimeout(histTimer);
+  if (val.length >= 4) histTimer = setTimeout(()=>addHistory(val, score), 1500);
+}
+
+function setCrit(key, met) { criteria[key].classList.toggle('met', met); }
+pw.addEventListener('input', update);
+
+/* SHOW/HIDE */
+const toggleBtn = document.getElementById('toggleBtn');
+const eyeIcon   = document.getElementById('eyeIcon');
+toggleBtn.addEventListener('click', () => {
+  const show = pw.type==='password';
+  pw.type = show ? 'text' : 'password';
+  eyeIcon.innerHTML = show
+    ? `<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>`
+    : `<path d="M1 12S5 5 12 5s11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/>`;
+});
+
+/* ══════════════════════════════════════════
+   GENERATOR TABS
+══════════════════════════════════════════ */
+document.querySelectorAll('.gen-tab').forEach(tab => {
+  tab.addEventListener('click', ()=>{
+    document.querySelectorAll('.gen-tab').forEach(t=>t.classList.remove('active'));
+    document.querySelectorAll('.gen-panel').forEach(p=>p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('panel-'+tab.dataset.tab).classList.add('active');
+  });
+});
+
+/* ══════════════════════════════════════════
+   RANDOM GENERATOR
+══════════════════════════════════════════ */
+const CHARS = {
+  upper:'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
+  lower:'abcdefghijklmnopqrstuvwxyz',
+  num:  '0123456789',
+  sym:  '!@#$%^&*()-_=+[]{}|;:,.<>?'
+};
+const genOut    = document.getElementById('genOut');
+const lenSlider = document.getElementById('lenSlider');
+const lenVal    = document.getElementById('lenVal');
+
+lenSlider.addEventListener('input', ()=>lenVal.textContent=lenSlider.value);
+document.querySelectorAll('.opt-chip').forEach(chip=>{
+  chip.querySelector('input').addEventListener('change', ()=>{
+    chip.classList.toggle('active', chip.querySelector('input').checked);
+  });
+});
+
+function generateRandom() {
+  const opts = { upper: document.getElementById('optUpper').checked, lower: document.getElementById('optLower').checked, num: document.getElementById('optNum').checked, sym: document.getElementById('optSym').checked };
+  const pool = Object.entries(opts).filter(([,v])=>v).map(([k])=>CHARS[k]).join('');
+  if (!pool) return '';
+  const len = parseInt(lenSlider.value);
+  const arr = new Uint32Array(len);
+  crypto.getRandomValues(arr);
+  const keys = Object.entries(opts).filter(([,v])=>v).map(([k])=>k);
+  let result = keys.map(k=>CHARS[k][crypto.getRandomValues(new Uint32Array(1))[0]%CHARS[k].length]);
+  for (let i=result.length;i<len;i++) result.push(pool[arr[i]%pool.length]);
+  for (let i=result.length-1;i>0;i--) { const j=crypto.getRandomValues(new Uint32Array(1))[0]%(i+1); [result[i],result[j]]=[result[j],result[i]]; }
+  return result.join('');
+}
+
+function typeAnimate(el, text, cb) {
+  el.style.fontStyle='normal'; el.style.color='var(--text)';
+  el.textContent='';
+  let i=0;
+  const t = setInterval(()=>{
+    el.textContent += text[i++];
+    if (i>=text.length) { clearInterval(t); if(cb) cb(); }
+  }, Math.max(20, 400/text.length));
+}
+
+document.getElementById('genBtn').addEventListener('click', ()=>{
+  const p = generateRandom();
+  if (!p) { genOut.textContent='Select at least one option'; genOut.style.color='var(--crimson)'; genOut.style.fontStyle='italic'; return; }
+  typeAnimate(genOut, p);
+});
+document.getElementById('useBtn').addEventListener('click', ()=>{
+  const p = genOut.textContent;
+  if (!p||p.includes('Click')||p.includes('Select')) return;
+  pw.value=p; pw.type='text'; update();
+});
+
+/* ══════════════════════════════════════════
+   PASSPHRASE GENERATOR
+══════════════════════════════════════════ */
+const WORDS = ["apple","bridge","castle","dragon","engine","forest","garden","harbor","island","jungle","kernel","lemon","marble","noble","ocean","planet","quartz","raven","silver","tower","umbrella","violet","walnut","xenon","yellow","zealot","anchor","blaze","cobalt","delta","echo","falcon","gravel","hinge","ivory","jasper","knight","lunar","mystic","narrow","orbit","prism","quest","ripple","storm","thorn","ultra","vapor","whisper","xylem","yield","zephyr","arctic","bolt","crisp","dusk","ember","fern","grove","haven","index","jinx","kite","lance","mist","neon","olive","pulse","quirk","ridge","slate","tidal","urban","venom","weave","pixel","cyber","lunar","solar","nova","axis","flux","core","node","wave","spark","drift","peak","crest","dawn","dusk","iron","steel","stone","frost","flame","cloud","blade","arrow"];
+const ppOut    = document.getElementById('ppOut');
+const ppLen    = document.getElementById('ppLen');
+const ppLenVal = document.getElementById('ppLenVal');
+let   ppSep    = '-';
+
+ppLen.addEventListener('input', ()=>ppLenVal.textContent=ppLen.value);
+
+document.querySelectorAll('.sep-btn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('.sep-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    ppSep = btn.dataset.sep;
+  });
+});
+
+function generatePassphrase() {
+  const n = parseInt(ppLen.value);
+  const arr = new Uint32Array(n);
+  crypto.getRandomValues(arr);
+  return Array.from(arr).map(v=>WORDS[v%WORDS.length]).join(ppSep);
+}
+
+document.getElementById('ppGenBtn').addEventListener('click', ()=>{
+  const p = generatePassphrase();
+  typeAnimate(ppOut, p);
+});
+document.getElementById('ppUseBtn').addEventListener('click', ()=>{
+  const p = ppOut.textContent;
+  if (!p||p.includes('Click')) return;
+  pw.value=p; pw.type='text'; update();
+});
+document.getElementById('ppCopyBtn').addEventListener('click', ()=>{
+  const p = ppOut.textContent;
+  if (!p||p.includes('Click')) return;
+  navigator.clipboard.writeText(p).then(()=>showToast('Passphrase copied!'));
+});
+
+/* ══════════════════════════════════════════
+   PIN GENERATOR
+══════════════════════════════════════════ */
+const pinOut = document.getElementById('pinOut');
+let pinLen = 4;
+
+document.querySelectorAll('.pin-size-btn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('.pin-size-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    pinLen = parseInt(btn.dataset.len);
+  });
+});
+
+function generatePIN() {
+  const arr = new Uint32Array(pinLen);
+  crypto.getRandomValues(arr);
+  return Array.from(arr).map(v=>v%10).join('');
+}
+
+document.getElementById('pinGenBtn').addEventListener('click', ()=>{
+  const p = generatePIN();
+  typeAnimate(pinOut, p);
+});
+document.getElementById('pinUseBtn').addEventListener('click', ()=>{
+  const p = pinOut.textContent;
+  if (!p||p.includes('Click')) return;
+  pw.value=p; pw.type='text'; update();
+});
+document.getElementById('pinCopyBtn').addEventListener('click', ()=>{
+  const p = pinOut.textContent;
+  if (!p||p.includes('Click')) return;
+  navigator.clipboard.writeText(p).then(()=>showToast('PIN copied!'));
+});
+
+/* ══════════════════════════════════════════
+   COPY (random)
+══════════════════════════════════════════ */
+const toast = document.getElementById('toast');
+function showToast(msg='Copied!') {
+  toast.textContent=msg; toast.classList.add('show');
+  setTimeout(()=>toast.classList.remove('show'), 2000);
+}
+document.getElementById('copyBtn').addEventListener('click', ()=>{
+  const p = genOut.textContent;
+  if (!p||p.includes('Click')||p.includes('Select')) return;
+  navigator.clipboard.writeText(p).then(()=>showToast('Password copied!'));
+});
+
+/* ══════════════════════════════════════════
+   SHARE MODAL
+══════════════════════════════════════════ */
+// Inject modal HTML
+document.body.insertAdjacentHTML('beforeend', `
+<div id="shareOverlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:1000;align-items:center;justify-content:center;backdrop-filter:blur(6px);">
+  <div style="background:#1a1d2e;border:1px solid rgba(255,255,255,0.1);border-radius:20px;padding:1.8rem;max-width:380px;width:90%;box-shadow:0 24px 60px rgba(0,0,0,0.5);">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.2rem;">
+      <span style="font-size:0.85rem;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#6b7280;">Share Your Score</span>
+      <button id="shareClose" style="background:none;border:none;cursor:pointer;color:#6b7280;font-size:1.2rem;line-height:1;">✕</button>
+    </div>
+    <div id="shareCard" style="background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.07);border-radius:12px;padding:1rem;font-size:0.82rem;line-height:1.7;font-family:'JetBrains Mono',monospace;color:#e8eaf6;white-space:pre-wrap;margin-bottom:1rem;"></div>
+    <div style="display:flex;gap:0.6rem;">
+      <button id="shareCopyBtn" style="flex:1;background:rgba(0,212,255,0.08);border:1px solid rgba(0,212,255,0.2);color:#00d4ff;border-radius:10px;padding:0.6rem;font-size:0.8rem;font-weight:600;cursor:pointer;font-family:'Space Grotesk',sans-serif;transition:all 0.2s;">📋 Copy Text</button>
+      <button id="shareNativeBtn" style="flex:1;background:rgba(155,109,255,0.08);border:1px solid rgba(155,109,255,0.2);color:#9b6dff;border-radius:10px;padding:0.6rem;font-size:0.8rem;font-weight:600;cursor:pointer;font-family:'Space Grotesk',sans-serif;transition:all 0.2s;display:none;">📤 Share</button>
+    </div>
+  </div>
+</div>`);
+
+const shareOverlay  = document.getElementById('shareOverlay');
+const shareCard     = document.getElementById('shareCard');
+const shareCopyBtn  = document.getElementById('shareCopyBtn');
+const shareNativeBtn= document.getElementById('shareNativeBtn');
+
+document.getElementById('shareClose').addEventListener('click', ()=>{ shareOverlay.style.display='none'; });
+shareOverlay.addEventListener('click', e=>{ if(e.target===shareOverlay) shareOverlay.style.display='none'; });
+
+let shareText = '';
+
+document.getElementById('shareBtn').addEventListener('click', ()=>{
+  const val = pw.value;
+  const score = scorePassword(val);
+  if (!val || score < 0) { showToast('Enter a password first!'); return; }
+  const lvl = LEVELS[score];
+  const entropy = calcEntropy(val);
+  shareText = `🔐 PassGuard Score\n\nStrength: ${lvl.name} (${score+1}/6)\nEntropy: ${entropy} bits\nCrack time: ${crackTime(val)}\n\nTest yours → PassGuard`;
+  shareCard.textContent = shareText;
+  // show native share button only if supported
+  shareNativeBtn.style.display = (navigator.share) ? 'block' : 'none';
+  shareOverlay.style.display = 'flex';
+});
+
+shareCopyBtn.addEventListener('click', ()=>{
+  navigator.clipboard.writeText(shareText).then(()=>{
+    shareCopyBtn.textContent = '✅ Copied!';
+    setTimeout(()=>{ shareCopyBtn.textContent = '📋 Copy Text'; }, 2000);
+  }).catch(()=>{
+    // fallback for browsers that block clipboard
+    const ta = document.createElement('textarea');
+    ta.value = shareText; ta.style.position='fixed'; ta.style.opacity='0';
+    document.body.appendChild(ta); ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    shareCopyBtn.textContent = '✅ Copied!';
+    setTimeout(()=>{ shareCopyBtn.textContent = '📋 Copy Text'; }, 2000);
+  });
+});
+
+shareNativeBtn.addEventListener('click', ()=>{
+  navigator.share({ title: 'PassGuard Score', text: shareText }).catch(()=>{});
+});
+</script>
+</body>
+</html>
